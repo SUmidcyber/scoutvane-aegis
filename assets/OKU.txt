@@ -1,0 +1,27 @@
+Scoutvane Aegis - GORSEL VARLIKLAR
+==================================
+
+Bu klasore su IKI dosyayi KENDIN ekle; README.md bunlara referans veriyor.
+Eklemeden push edersen GitHub'da gorseller "kirik" gorunur (sorun degil,
+sonra ekleyince duzelir).
+
+1) banner.png   (ust afis)
+   - Onerilen olcu: ~1280 x 360 px (genis, ince afis)
+   - Icerik: "Scoutvane Aegis" basligi + alt yazi:
+       "Dayaniklilik On Kontrolu / Resilience Pre-Check"
+   - Tema: kalkan (aegis = kalkan), koyu zemin, marka rengin
+   - Bicim: PNG
+
+2) demo.gif   (arac calisirken ekran kaydi)
+   - Terminalde sunu kaydet:  python aegis_check.py scoutvane.com
+   - Raporun ekrana dusmesini goster (skor + bulgular)
+   - ~900 px genislik, 10-20 saniye, sonsuz dongulu olsun
+   - Terminal -> GIF icin kolay yollar:
+       * vhs (charmbracelet/vhs): bir .tape dosyasi yaz, otomatik ve en temiz sonuc
+       * asciinema ile kaydet, sonra agg ile gif'e cevir
+       * ya da normal ekran kaydi al, gif'e cevir
+
+Dosyalari ekledikten sonra:
+   git add -A
+   git commit -m "README: banner ve demo gif eklendi"
+   git push

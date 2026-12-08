@@ -1,5 +1,16 @@
 # Scoutvane Aegis — Dayanıklılık Ön Kontrolü / Resilience Pre-Check
 
+<p align="center">
+  <img src="assets/banner.png" alt="Scoutvane Aegis" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
+  <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python">
+  <img src="https://img.shields.io/badge/mode-passive%20%E2%80%A2%20read--only-orange" alt="Passive">
+  <img src="https://img.shields.io/badge/attack%20traffic-none-red" alt="No attack traffic">
+</p>
+
 Bir alan adının DDoS ve ani yük karşısındaki **dışarıdan görünen** dayanıklılığını, hiçbir zarar vermeden ölçen küçük ve açık bir araç. Saldırı trafiği üretmez; sadece herkese açık kayıtları (DNS, Certificate Transparency) okur ve siteye **sıradan bir ziyaretçi kadar** istek atar.
 
 > A small, open tool that measures the **externally visible** resilience of a domain against DDoS and traffic spikes — without causing any harm. It generates **no attack traffic**; it only reads public records (DNS, Certificate Transparency) and sends requests at the level of **an ordinary visitor**.
@@ -38,6 +49,12 @@ pip install httpx dnspython certifi
 ```bash
 python aegis_check.py ornekalanadi.com
 ```
+
+### Demo
+
+<p align="center">
+  <img src="assets/demo.gif" alt="Aegis çalışırken / Aegis in action" width="100%">
+</p>
 
 ### Örnek çıktı / Example output
 
