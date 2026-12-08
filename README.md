@@ -45,26 +45,27 @@ python aegis_check.py example.com
 ```
 
 > Run it **only** against domains you own or are explicitly authorized to assess.
+> A Turkish report is available with `--lang tr`.
 
 ### Example output
 
 ```
 ================================================================
-  SCOUTVANE AEGIS - Dayaniklilik On Raporu
-  Alan adi : example.com
-  Yontem   : PASIF + ziyaretci duzeyi (saldiri/flood YOK)
+  SCOUTVANE AEGIS - Resilience Pre-Check
+  Domain   : example.com
+  Method   : PASSIVE + visitor-level (NO attack/flood)
 ================================================================
 
-  DAYANIKLILIK SKORU : 75/100
+  RESILIENCE SCORE : 75/100
 
-  --- Dis gorunum ---
-  DNS saglayici(lar): cloudflare.com  (DNSSEC: KAPALI)
-  CDN/koruma       : cloudflare
-  HTTP surumu      : HTTP/2 + HTTP/3   TLS: TLSv1.3   HSTS: var
+  --- External surface ---
+  DNS provider(s) : cloudflare.com  (DNSSEC: OFF)
+  CDN/protection  : cloudflare
+  HTTP            : HTTP/2 + HTTP/3   TLS: TLSv1.3   HSTS: yes
 
-  --- Bulgular (onem sirasiyla) ---
-  [ORTA ] DNS: Tek DNS saglayicisi: saglayici cokerse alan adi erisilemez olur.
-          -> Cozum: En az iki farkli DNS saglayicisi (ikincil DNS) ekleyin.
+  --- Findings (by severity) ---
+  [MED ] DNS: Single DNS provider: if it fails, the domain becomes unreachable.
+         -> Fix: Add at least one more independent DNS provider (secondary DNS).
   ...
 ```
 

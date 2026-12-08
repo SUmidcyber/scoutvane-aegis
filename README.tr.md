@@ -19,7 +19,7 @@ Aegis bir alan adına dışarıdan bakar — DNS, CDN/WAF, açıkta kalan sunucu
 
 ## Demo
 
-<p align="center"><img src="assets/demo.gif" alt="Aegis çalışırken" width="760"></p>
+<p align="center"><img src="assets/demo-tr.gif" alt="Aegis çalışırken" width="760"></p>
 
 ## Ne ölçer?
 
@@ -41,10 +41,10 @@ pip install httpx dnspython certifi
 ## Kullanım
 
 ```bash
-python aegis_check.py ornekalanadi.com
+python aegis_check.py --lang tr ornekalanadi.com
 ```
 
-> Yalnızca **kendinize ait ya da yazılı izniniz olan** alan adlarında çalıştırın.
+> Yalnızca **kendinize ait ya da yazılı izniniz olan** alan adlarında çalıştırın. (Varsayılan rapor dili İngilizce; Türkçe için `--lang tr`.)
 
 ### Örnek çıktı
 

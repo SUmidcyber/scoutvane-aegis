@@ -8,11 +8,15 @@ data (DNS, Certificate Transparency) and ordinary visitor-level HTTPS requests.
 No attack traffic, no exploitation, no firewall evasion.
 
 Usage:
-    python aegis_check.py example.com    # domains you own or are authorized to test
+    python aegis_check.py example.com              # English report (default)
+    python aegis_check.py --lang tr example.com    # Turkish report
+
+Run it only against domains you own or are authorized to test.
 """
 import sys
 import ssl
 import socket
+import argparse
 import subprocess
 
 import certifi
@@ -39,6 +43,103 @@ WAF_FINGERPRINTS = {
     "sucuri waf": ["x-sucuri"],
     "imperva waf": ["x-iinfo"],
     "akamai waf": ["akamaighost"],
+}
+
+# --- localization -----------------------------------------------------------
+SEV_RANK = {"crit": 0, "high": 1, "med": 2, "low": 3}
+LAYER = {
+    "en": {"dns": "DNS", "protection": "Protection", "origin": "Origin", "transport": "Transport"},
+    "tr": {"dns": "DNS", "protection": "Koruma", "origin": "Origin", "transport": "Aktarim"},
+}
+SEV = {
+    "en": {"crit": "CRIT", "high": "HIGH", "med": "MED", "low": "LOW"},
+    "tr": {"crit": "KRITIK", "high": "YUKSEK", "med": "ORTA", "low": "DUSUK"},
+}
+# finding text: key -> {lang: (impact, fix)}; {n}/{ver} filled at render time
+FTEXT = {
+    "dns_single_provider": {
+        "en": ("Single DNS provider: if it fails, the domain becomes unreachable.",
+               "Add at least one more independent DNS provider (secondary DNS)."),
+        "tr": ("Tek DNS saglayicisi: saglayici cökerse alan adi erisilemez olur.",
+               "En az iki farkli DNS saglayicisi (ikincil DNS) ekleyin.")},
+    "dns_no_dnssec": {
+        "en": ("No DNSSEC: DNS answers can be spoofed (cache poisoning).",
+               "Enable DNSSEC at your domain provider."),
+        "tr": ("DNSSEC yok: DNS yaniti sahtelenebilir (cache poisoning).",
+               "Alan adi saglayicinizda DNSSEC'i acin.")},
+    "dns_no_caa": {
+        "en": ("No CAA record: unauthorized certificate issuance is not limited.",
+               "Add a CAA record (which CAs may issue certificates)."),
+        "tr": ("CAA kaydi yok: yetkisiz sertifika uretimini sinirlamaz.",
+               "CAA kaydi ekleyin (hangi CA sertifika verebilir).")},
+    "no_cdn": {
+        "en": ("No CDN/DDoS protection visible: the server is a direct target.",
+               "Put the server behind a CDN/DDoS shield and hide the origin IP."),
+        "tr": ("Onunde CDN/DDoS korumasi gorunmuyor: sunucu dogrudan hedef.",
+               "Cloudflare gibi bir CDN/DDoS korumasi arkasina alin, origin IP'yi gizleyin.")},
+    "no_waf": {
+        "en": ("No WAF signature: application-layer (L7) attacks may get through.",
+               "Enable a WAF (e.g. your CDN's WAF)."),
+        "tr": ("WAF izi yok: uygulama katmani (L7) saldirilarina acik olabilir.",
+               "Bir WAF etkinlestirin (orn. CDN'inizin WAF'i).")},
+    "origin_leak": {
+        "en": ("Found {n} host(s) NOT behind the CDN: an attacker can bypass it and hit them directly.",
+               "Move these hosts behind the CDN or close them off; hide the real origin IP."),
+        "tr": ("CDN arkasinda OLMAYAN {n} host bulundu: saldirgan CDN'i baypas edip dogrudan vurabilir.",
+               "Bu hostlari da CDN arkasina alin ya da disa kapatin; gercek sunucu IP'sini gizleyin.")},
+    "no_https_redirect": {
+        "en": ("HTTP -> HTTPS redirect is unclear.",
+               "Permanently (301) redirect all HTTP traffic to HTTPS."),
+        "tr": ("HTTP -> HTTPS yonlendirmesi net degil.",
+               "Tum HTTP trafigini HTTPS'e kalici (301) yonlendirin.")},
+    "no_hsts": {
+        "en": ("No HSTS.", "Add the Strict-Transport-Security header."),
+        "tr": ("HSTS yok.", "Strict-Transport-Security basligi ekleyin.")},
+    "no_modern_http": {
+        "en": ("Modern HTTP (h2/h3) not detected: {ver}.",
+               "Enable HTTP/2 or HTTP/3 (more resilient to many concurrent requests)."),
+        "tr": ("Modern HTTP (h2/h3) tespit edilemedi: {ver}.",
+               "HTTP/2 veya HTTP/3 acin (cok sayida es zamanli istege daha dayanikli).")},
+}
+MSG = {
+    "en": {
+        "title": "SCOUTVANE AEGIS - Resilience Pre-Check",
+        "domain": "Domain", "method": "Method",
+        "method_val": "PASSIVE + visitor-level (NO attack/flood)",
+        "score": "RESILIENCE SCORE", "surface": "--- External surface ---",
+        "a_records": "A records", "dns_prov": "DNS provider(s)",
+        "dnssec_on": "on", "dnssec_off": "OFF", "cdn": "CDN/protection",
+        "not_visible": "NOT VISIBLE", "waf": "WAF", "none": "none",
+        "http": "HTTP", "hsts_yes": "yes", "hsts_no": "no",
+        "subdomains": "Subdomains", "subs_src": "(from certificate logs, passive)",
+        "exposed": "!! Exposed host(s)", "origin_check": "origin check",
+        "findings": "--- Findings (by severity) ---",
+        "no_findings": "No significant weakness found.", "fix": "Fix",
+        "note1": "Note: this is a PASSIVE estimate, not a guarantee. Run it only on your",
+        "note2": "own or authorized domains. A real load test is separate and needs consent.",
+        "scanning": "inspecting {d} (passive)...",
+        "usage": "Usage: python aegis_check.py [--lang en|tr] <domain>   (your own/authorized domains only)",
+        "crt_fail": "crt.sh unreachable",
+    },
+    "tr": {
+        "title": "SCOUTVANE AEGIS - Dayaniklilik On Raporu",
+        "domain": "Alan adi", "method": "Yontem",
+        "method_val": "PASIF + ziyaretci duzeyi (saldiri/flood YOK)",
+        "score": "DAYANIKLILIK SKORU", "surface": "--- Dis gorunum ---",
+        "a_records": "A kayitlari", "dns_prov": "DNS saglayici(lar)",
+        "dnssec_on": "acik", "dnssec_off": "KAPALI", "cdn": "CDN/koruma",
+        "not_visible": "GORUNMUYOR", "waf": "WAF izi", "none": "yok",
+        "http": "HTTP surumu", "hsts_yes": "var", "hsts_no": "yok",
+        "subdomains": "Alt alan adi", "subs_src": "(sertifika kayitlarindan, pasif)",
+        "exposed": "!! Acik host(lar)", "origin_check": "origin kontrolu",
+        "findings": "--- Bulgular (onem sirasiyla) ---",
+        "no_findings": "Belirgin bir zayiflik gorulmedi.", "fix": "Cozum",
+        "note1": "Not: Bu PASIF bir on tahmindir, garanti degil. Yalnizca kendi/ yetkili",
+        "note2": "alan adlarinizda calistirin. Gercek yuk testi ayri, yazili izinle yapilir.",
+        "scanning": "{d} inceleniyor (pasif)...",
+        "usage": "Kullanim: python aegis_check.py [--lang en|tr] <alan_adi>   (yalnizca kendi/yetkili)",
+        "crt_fail": "crt.sh erisilemedi",
+    },
 }
 
 
@@ -94,7 +195,7 @@ def http_layer(domain):
             loc = r.headers.get("location", "")
             out["redirect"] = "https" if loc.startswith("https") else (str(r.status_code) or None)
     except Exception:
-        out["redirect"] = "erisilemedi"
+        out["redirect"] = None
 
     # httpx negotiates HTTP/1.1 without the h2 extra, so ask curl for the real
     # protocol; HTTP/3 is advertised in the Alt-Svc header.
@@ -103,8 +204,7 @@ def http_layer(domain):
         cr = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_version}",
                              "--http2", f"https://{domain}"],
                             capture_output=True, text=True, timeout=12)
-        v = (cr.stdout or "").strip()
-        versions = {"2": ["HTTP/2"], "3": ["HTTP/3"], "1": ["HTTP/1.1"]}.get(v[:1], [])
+        versions = {"2": ["HTTP/2"], "3": ["HTTP/3"], "1": ["HTTP/1.1"]}.get((cr.stdout or "").strip()[:1], [])
     except Exception:
         pass
     if "h3" in out["alt_svc"].lower() and "HTTP/3" not in versions:
@@ -137,7 +237,7 @@ def origin_exposure(domain, fronted):
                 records = c.get(f"https://crt.sh/?q=%25.{domain}&output=json").json()
             break
         except Exception as e:
-            result["error"] = f"crt.sh erisilemedi: {str(e)[:80]}"
+            result["error"] = str(e)[:80]
     if records is None:
         return result
     result["error"] = None
@@ -172,24 +272,22 @@ def origin_exposure(domain, fronted):
 
 
 def score(dns_, http_, tls_, origin_):
+    """Return (0-100 points, findings). A finding is (layer, severity, key, fmt)."""
     points, findings = 0, []
 
     # DNS resilience (25)
     if len(dns_["ns_providers"]) >= 2:
         points += 10
     else:
-        findings.append(("DNS", "orta", "Tek DNS saglayicisi: saglayici cökerse alan adi erisilemez olur.",
-                         "En az iki farkli DNS saglayicisi (ikincil DNS) ekleyin."))
+        findings.append(("dns", "med", "dns_single_provider", {}))
     if dns_["dnssec"]:
         points += 8
     else:
-        findings.append(("DNS", "dusuk", "DNSSEC yok: DNS yaniti sahtelenebilir (cache poisoning).",
-                         "Alan adi saglayicinizda DNSSEC'i acin."))
+        findings.append(("dns", "low", "dns_no_dnssec", {}))
     if dns_["CAA"]:
         points += 4
     else:
-        findings.append(("DNS", "dusuk", "CAA kaydi yok: yetkisiz sertifika uretimini sinirlamaz.",
-                         "CAA kaydi ekleyin (hangi CA sertifika verebilir)."))
+        findings.append(("dns", "low", "dns_no_caa", {}))
     if len(dns_["A"]) >= 2 or dns_["AAAA"]:
         points += 3
 
@@ -197,21 +295,17 @@ def score(dns_, http_, tls_, origin_):
     if http_["cdn"]:
         points += 20
     else:
-        findings.append(("Koruma", "yuksek", "Onunde CDN/DDoS korumasi gorunmuyor: sunucu dogrudan hedef.",
-                         "Cloudflare gibi bir CDN/DDoS korumasi arkasina alin, origin IP'yi gizleyin."))
+        findings.append(("protection", "high", "no_cdn", {}))
     if http_["waf"]:
         points += 7
     else:
-        findings.append(("Koruma", "orta", "WAF izi yok: uygulama katmani (L7) saldirilarina acik olabilir.",
-                         "Bir WAF etkinlestirin (orn. CDN'inizin WAF'i)."))
+        findings.append(("protection", "med", "no_waf", {}))
     if http_["rate_limit_hints"]:
         points += 3
 
     # Origin exposure (20)
     if origin_["exposed_hosts"]:
-        findings.append(("Origin", "kritik",
-                         f"CDN arkasinda OLMAYAN {len(origin_['exposed_hosts'])} host bulundu: saldirgan CDN'i baypas edip dogrudan vurabilir.",
-                         "Bu hostlari da CDN arkasina alin ya da disa kapatin; gercek sunucu IP'sini gizleyin."))
+        findings.append(("origin", "crit", "origin_leak", {"n": len(origin_["exposed_hosts"])}))
     elif http_["cdn"]:
         points += 20
     else:
@@ -221,17 +315,15 @@ def score(dns_, http_, tls_, origin_):
     if http_["redirect"] == "https":
         points += 6
     else:
-        findings.append(("Aktarim", "orta", "HTTP -> HTTPS yonlendirmesi net degil.",
-                         "Tum HTTP trafigini HTTPS'e kalici (301) yonlendirin."))
+        findings.append(("transport", "med", "no_https_redirect", {}))
     if http_["hsts"]:
         points += 5
     else:
-        findings.append(("Aktarim", "dusuk", "HSTS yok.", "Strict-Transport-Security basligi ekleyin."))
+        findings.append(("transport", "low", "no_hsts", {}))
     if any(v in ("HTTP/2", "HTTP/3") for v in http_["http_versions"]):
         points += 7
     else:
-        findings.append(("Aktarim", "dusuk", f"Modern HTTP (h2/h3) tespit edilemedi: {http_['http_version'] or '-'}.",
-                         "HTTP/2 veya HTTP/3 acin (cok sayida es zamanli istege daha dayanikli)."))
+        findings.append(("transport", "low", "no_modern_http", {"ver": http_["http_version"] or "-"}))
     if any(x in (tls_.get("tls_version") or "") for x in ("1.3", "1.2")):
         points += 4
     if len(http_["security_headers"]) >= 2:
@@ -240,52 +332,58 @@ def score(dns_, http_, tls_, origin_):
     return min(100, points), findings
 
 
-def report(domain, dns_, http_, tls_, origin_):
+def report(domain, dns_, http_, tls_, origin_, lang):
+    m = MSG[lang]
     points, findings = score(dns_, http_, tls_, origin_)
     line = "=" * 64
     print(line)
-    print("  SCOUTVANE AEGIS - Dayaniklilik On Raporu")
-    print(f"  Alan adi : {domain}")
-    print("  Yontem   : PASIF + ziyaretci duzeyi (saldiri/flood YOK)")
+    print(f"  {m['title']}")
+    print(f"  {m['domain']:9}: {domain}")
+    print(f"  {m['method']:9}: {m['method_val']}")
     print(line)
-    print(f"\n  DAYANIKLILIK SKORU : {points}/100\n")
-    print("  --- Dis gorunum ---")
-    print(f"  A kayitlari      : {', '.join(dns_['A']) or '-'}")
-    print(f"  DNS saglayici(lar): {', '.join(dns_['ns_providers']) or '-'}  (DNSSEC: {'acik' if dns_['dnssec'] else 'KAPALI'})")
-    print(f"  CDN/koruma       : {', '.join(http_['cdn']) or 'GORUNMUYOR'}")
-    print(f"  WAF izi          : {', '.join(http_['waf']) or 'yok'}")
-    print(f"  HTTP surumu      : {http_['http_version']}   TLS: {tls_.get('tls_version')}   HSTS: {'var' if http_['hsts'] else 'yok'}")
-    print(f"  Alt alan adi     : {origin_['subdomains']} (sertifika kayitlarindan, pasif)")
+    print(f"\n  {m['score']} : {points}/100\n")
+    print(f"  {m['surface']}")
+    print(f"  {m['a_records']:16}: {', '.join(dns_['A']) or '-'}")
+    print(f"  {m['dns_prov']:16}: {', '.join(dns_['ns_providers']) or '-'}  (DNSSEC: {m['dnssec_on'] if dns_['dnssec'] else m['dnssec_off']})")
+    print(f"  {m['cdn']:16}: {', '.join(http_['cdn']) or m['not_visible']}")
+    print(f"  {m['waf']:16}: {', '.join(http_['waf']) or m['none']}")
+    print(f"  {m['http']:16}: {http_['http_version']}   TLS: {tls_.get('tls_version')}   HSTS: {m['hsts_yes'] if http_['hsts'] else m['hsts_no']}")
+    print(f"  {m['subdomains']:16}: {origin_['subdomains']} {m['subs_src']}")
     if origin_["exposed_hosts"]:
-        print(f"  !! Acik host(lar): {', '.join(h['host'] for h in origin_['exposed_hosts'])}")
+        print(f"  {m['exposed']}: {', '.join(h['host'] for h in origin_['exposed_hosts'])}")
     if origin_["error"]:
-        print(f"  (origin kontrolu: {origin_['error']})")
+        print(f"  ({m['origin_check']}: {m['crt_fail']}: {origin_['error']})")
 
-    print("\n  --- Bulgular (onem sirasiyla) ---")
-    rank = {"kritik": 0, "yuksek": 1, "orta": 2, "dusuk": 3}
+    print(f"\n  {m['findings']}")
     if not findings:
-        print("  Belirgin bir zayiflik gorulmedi.")
-    for layer, severity, impact, fix in sorted(findings, key=lambda f: rank.get(f[1], 9)):
-        print(f"  [{severity.upper():7}] {layer}: {impact}")
-        print(f"            -> Cozum: {fix}")
+        print(f"  {m['no_findings']}")
+    for layer, sev, key, fmt in sorted(findings, key=lambda f: SEV_RANK[f[1]]):
+        impact, fix = (t.format(**fmt) for t in FTEXT[key][lang])
+        print(f"  [{SEV[lang][sev]:7}] {LAYER[lang][layer]}: {impact}")
+        print(f"            -> {m['fix']}: {fix}")
     print(f"\n{line}")
-    print("  Not: Bu PASIF bir on tahmindir, garanti degil. Yalnizca kendi/ yetkili")
-    print("  alan adlarinizda calistirin. Gercek yuk testi ayri, yazili izinle yapilir.")
+    print(f"  {m['note1']}")
+    print(f"  {m['note2']}")
     print(line)
     return points, findings
 
 
 def main():
-    if len(sys.argv) < 2:
-        print("Kullanim: python aegis_check.py <alan_adi>   (yalnizca kendi/yetkili alan adiniz)")
+    ap = argparse.ArgumentParser(description="Aegis - passive resilience pre-check")
+    ap.add_argument("domain", nargs="?", help="domain you own or are authorized to test")
+    ap.add_argument("--lang", choices=["en", "tr"], default="en", help="report language")
+    args = ap.parse_args()
+    if not args.domain:
+        print(MSG[args.lang]["usage"])
         sys.exit(1)
-    domain = sys.argv[1].strip().lower().replace("https://", "").replace("http://", "").rstrip("/")
-    print(f"[Aegis] {domain} inceleniyor (pasif)...", file=sys.stderr)
+    lang = args.lang
+    domain = args.domain.strip().lower().replace("https://", "").replace("http://", "").rstrip("/")
+    print(f"[Aegis] {MSG[lang]['scanning'].format(d=domain)}", file=sys.stderr)
     dns_ = dns_layer(domain)
     http_ = http_layer(domain)
     tls_ = tls_layer(domain)
     origin_ = origin_exposure(domain, fronted=bool(http_["cdn"]))
-    report(domain, dns_, http_, tls_, origin_)
+    report(domain, dns_, http_, tls_, origin_, lang)
 
 
 if __name__ == "__main__":
